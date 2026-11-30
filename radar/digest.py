@@ -40,7 +40,7 @@ def news_section(items, total):
         "items": items,
         "total": total,
         "noun": ("headline", "headlines"),
-        "empty": "No new fintech headlines in the last 24 hours.",
+        "empty": "No new articles in the last 7 days.",
     }
 
 
@@ -62,10 +62,10 @@ def build_subject(sections, now):
 
 def meta_line(item, now):
     """The grey line under an item: its own "meta" if it has one, otherwise
-    'Source · 3h ago · Company, Company' (news)."""
+    'Source · 3h ago'."""
     if item.get("meta"):
         return item["meta"]
-    parts = [item["source"], format_age(item["published"], now), ", ".join(item["companies"])]
+    parts = [item["source"], format_age(item["published"], now)]
     return " · ".join(part for part in parts if part)
 
 

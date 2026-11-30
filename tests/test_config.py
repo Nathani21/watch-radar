@@ -3,7 +3,6 @@ import pytest
 from radar.config import (
     CONFIG_PATH,
     ai_settings,
-    company_names,
     load_config,
     parse_config,
 )
@@ -11,120 +10,115 @@ from radar.config import (
 DIGEST = """
 [digest]
 max_news = 5
-max_regulation = 2
-max_events = 3
 """
 
-COMPANIES = """
-[[companies]]
-name = "Paystack"
-region = "nigeria"
+FEEDS = """
+[[feeds]]
+name = "Fratello"
+url = "https://www.fratellowatches.com/feed/"
 
-[[companies]]
-name = "Wave"
-region = "africa"
+[[feeds]]
+name = "Monochrome"
+url = "https://monochrome-watches.com/feed/"
 """
+
+
+def feed(name='"Fratello"', url='"https://www.fratellowatches.com/feed/"'):
+    """One [[feeds]] entry as TOML text."""
+    return f"[[feeds]]\nname = {name}\nurl = {url}\n"
 
 
 def test_real_config_is_valid():
     config = load_config(CONFIG_PATH)
-    assert "Flutterwave" in company_names(config)
+    names = [feed["name"] for feed in config["feeds"]]
+    assert "Fratello" in names
+    assert all(feed["url"].startswith("https://") for feed in config["feeds"])
 
 
 def test_valid_config_parses():
-    config = parse_config(DIGEST + COMPANIES)
+    config = parse_config(DIGEST + FEEDS)
     assert config["digest"]["max_news"] == 5
-    assert company_names(config) == ["Paystack", "Wave"]
+    assert [feed["name"] for feed in config["feeds"]] == ["Fratello", "Monochrome"]
 
 
-def test_company_names_filters_by_region():
-    config = parse_config(DIGEST + COMPANIES)
-    assert company_names(config, "africa") == ["Wave"]
-    assert company_names(config, "international") == []
+def test_zero_hides_a_section():
+    config = parse_config(DIGEST.replace("max_news = 5", "max_news = 0") + FEEDS)
+    assert config["digest"]["max_news"] == 0
 
 
-def test_zero_limit_is_allowed():
-    config = parse_config(DIGEST.replace("max_events = 3", "max_events = 0") + COMPANIES)
-    assert config["digest"]["max_events"] == 0
-
-
-def test_bad_toml():
+def test_invalid_toml():
     with pytest.raises(ValueError, match="not valid TOML"):
-        parse_config("[digest")
+        parse_config("[digest\n")
 
 
 def test_missing_digest():
-    with pytest.raises(ValueError, match=r"\[digest\] section"):
-        parse_config(COMPANIES)
+    with pytest.raises(ValueError, match="needs a \\[digest\\] section"):
+        parse_config(FEEDS)
 
 
 def test_missing_limit():
     with pytest.raises(ValueError, match="max_news must be a whole number"):
-        parse_config(DIGEST.replace("max_news = 5", "") + COMPANIES)
-
-
-@pytest.mark.parametrize("value", ['"5"', "2.5", "true"])
-def test_limit_must_be_whole_number(value):
-    text = DIGEST.replace("max_news = 5", f"max_news = {value}") + COMPANIES
-    with pytest.raises(ValueError, match="max_news must be a whole number"):
-        parse_config(text)
+        parse_config(DIGEST.replace("max_news = 5", "") + FEEDS)
 
 
 @pytest.mark.parametrize("value", ["-1", "11"])
 def test_limit_out_of_range(value):
-    text = DIGEST.replace("max_news = 5", f"max_news = {value}") + COMPANIES
+    text = DIGEST.replace("max_news = 5", f"max_news = {value}") + FEEDS
     with pytest.raises(ValueError, match="between 0 and 10"):
         parse_config(text)
 
 
-def test_no_companies():
-    with pytest.raises(ValueError, match="at least one"):
+@pytest.mark.parametrize("value", ['"5"', "2.5", "true"])
+def test_limit_wrong_type(value):
+    text = DIGEST.replace("max_news = 5", f"max_news = {value}") + FEEDS
+    with pytest.raises(ValueError, match="max_news must be a whole number"):
+        parse_config(text)
+
+
+def test_no_feeds():
+    with pytest.raises(ValueError, match="at least one \\[\\[feeds\\]\\] entry"):
         parse_config(DIGEST)
 
 
-def test_company_without_name():
-    text = DIGEST + '[[companies]]\nregion = "nigeria"\n'
-    with pytest.raises(ValueError, match="Company #1 needs a name"):
-        parse_config(text)
+@pytest.mark.parametrize("name", ['"  "', "3"])
+def test_feed_without_name(name):
+    with pytest.raises(ValueError, match="Feed #1 needs a name"):
+        parse_config(DIGEST + feed(name=name))
 
 
-def test_blank_name():
-    text = DIGEST + '[[companies]]\nname = "  "\nregion = "nigeria"\n'
-    with pytest.raises(ValueError, match="needs a name"):
-        parse_config(text)
+def test_feed_must_be_a_table():
+    with pytest.raises(ValueError, match="Feed #1 needs a name"):
+        # Top-level keys must come before [digest], or TOML puts them inside it
+        parse_config('feeds = ["https://www.fratellowatches.com/feed/"]\n' + DIGEST)
 
 
-def test_duplicate_company_ignores_case():
-    text = DIGEST + COMPANIES + '[[companies]]\nname = "paystack"\nregion = "nigeria"\n'
+def test_duplicate_feed_ignores_case():
+    text = DIGEST + FEEDS + feed(name='"fratello"')
     with pytest.raises(ValueError, match="listed more than once"):
         parse_config(text)
 
 
-def test_unknown_region():
-    text = DIGEST + '[[companies]]\nname = "Kuda"\nregion = "lagos"\n'
-    with pytest.raises(ValueError, match="region must be one of"):
-        parse_config(text)
+@pytest.mark.parametrize(
+    "url",
+    ['"http://www.fratellowatches.com/feed/"', '"javascript:alert(1)"', '""', "5"],
+)
+def test_feed_url_must_be_https(url):
+    with pytest.raises(ValueError, match="Fratello: url must start with https://"):
+        parse_config(DIGEST + feed(url=url))
 
 
-def test_custom_search_is_allowed():
-    text = DIGEST + '[[companies]]\nname = "Kuda"\nregion = "nigeria"\nsearch = \'"Kuda" bank\'\n'
-    assert parse_config(text)["companies"][0]["search"] == '"Kuda" bank'
-
-
-@pytest.mark.parametrize("value", ['"  "', "5"])
-def test_bad_search(value):
-    text = DIGEST + f'[[companies]]\nname = "Kuda"\nregion = "nigeria"\nsearch = {value}\n'
-    with pytest.raises(ValueError, match="search must be non-empty text"):
-        parse_config(text)
+def test_feed_without_url():
+    with pytest.raises(ValueError, match="url must start with https://"):
+        parse_config(DIGEST + '[[feeds]]\nname = "Fratello"\n')
 
 
 def test_ai_section_is_optional_with_defaults():
-    config = parse_config(DIGEST + COMPANIES)
-    assert ai_settings(config) == {"model": "gemini-3.1-flash-lite", "max_candidates": 40}
+    config = parse_config(DIGEST + FEEDS)
+    assert ai_settings(config) == {"model": "gemini-3.1-flash-lite", "max_candidates": 60}
 
 
 def test_ai_section_overrides_defaults():
-    text = DIGEST + '[ai]\nmodel = " other-model "\nmax_candidates = 10\n' + COMPANIES
+    text = DIGEST + '[ai]\nmodel = " other-model "\nmax_candidates = 10\n' + FEEDS
     assert ai_settings(parse_config(text)) == {"model": "other-model", "max_candidates": 10}
 
 
@@ -140,4 +134,4 @@ def test_ai_section_overrides_defaults():
 )
 def test_bad_ai_section(ai_section, message):
     with pytest.raises(ValueError, match=message):
-        parse_config(DIGEST + f"[ai]\n{ai_section}\n" + COMPANIES)
+        parse_config(DIGEST + f"[ai]\n{ai_section}\n" + FEEDS)

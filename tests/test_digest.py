@@ -15,14 +15,13 @@ NOW = datetime(2026, 11, 22, 11, 0, tzinfo=timezone.utc)  # 12:00 in Lagos
 LIMITS = {"max_news": 2, "max_regulation": 2, "max_events": 3}
 
 
-def make_item(title, hours_ago=1, link="https://example.com/a", companies=("Paystack",)):
+def make_item(title, hours_ago=1, link="https://example.com/a"):
     """A news item like collect_news returns."""
     return {
         "title": title,
         "link": link,
         "source": "TechCabal",
         "published": NOW - timedelta(hours=hours_ago),
-        "companies": list(companies),
     }
 
 
@@ -124,10 +123,10 @@ def test_digest_drops_unsafe_links():
 
 
 def test_digest_shows_meta_line():
-    shown = [make_item("One", hours_ago=3, companies=["Paystack", "Kuda"])]
+    shown = [make_item("One", hours_ago=3)]
     _, html, text = build_digest(news(shown), [], NOW)
-    assert "TechCabal · 3h ago · Paystack, Kuda" in text
-    assert "TechCabal · 3h ago · Paystack, Kuda" in html
+    assert "TechCabal · 3h ago" in text
+    assert "TechCabal · 3h ago" in html
 
 
 def test_digest_shows_one_thing_and_why_escaped():
@@ -154,7 +153,7 @@ def test_digest_shows_notes():
 def test_quiet_day_with_errors():
     subject, html, text = build_digest(news([]), ["Kuda: timed out"], NOW)
     assert subject.endswith("quiet day")
-    assert "No new fintech headlines" in html
+    assert "No new articles in the last 7 days." in html
     assert "Couldn't reach today: Kuda" in text
     assert "timed out" not in html  # error details stay in the logs, not the email
 
@@ -170,5 +169,5 @@ def test_sections_render_in_order_with_their_own_empty_line():
 def test_hidden_section_is_not_mentioned():
     _, html, text = build_digest([], [], NOW)
     assert "News" not in html
-    assert "No new fintech headlines" not in html
+    assert "No new articles" not in html
     assert "NEWS" not in text

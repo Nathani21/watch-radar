@@ -1,82 +1,32 @@
-# fintech-radar settings.
+# watch-radar settings.
 # Personal values (your email address, app password, API keys) never go in this file.
 # They live in GitHub Secrets, because this repo is public.
 
 [digest]
-# The most items each section of the email can show. 0 hides the section.
+# The most articles the email can show. 0 hides the section.
 max_news = 5
-max_regulation = 2
-max_events = 3
 
 [ai]
 # Gemini model ID. Before changing it, check in Google AI Studio that it exists
 # and is free on your account: model IDs change.
 model = "gemini-3.1-flash-lite"
-# How many of the newest headlines the AI chooses from.
-max_candidates = 40
+# How many of the week's newest articles the AI chooses from.
+max_candidates = 60
 
-[[companies]]
-name = "Flutterwave"
-region = "nigeria"
+# Watch news sites' RSS feeds (checked 30 Nov 2026). WatchTime blocks scripts
+# (Cloudflare) and Time+Tide's feed didn't answer, so they're left out.
+[[feeds]]
+name = "Fratello"
+url = "https://www.fratellowatches.com/feed/"
 
-[[companies]]
-name = "Paystack"
-region = "nigeria"
+[[feeds]]
+name = "Monochrome"
+url = "https://monochrome-watches.com/feed/"
 
-[[companies]]
-name = "Moniepoint"
-region = "nigeria"
+[[feeds]]
+name = "aBlogtoWatch"
+url = "https://www.ablogtowatch.com/feed/"
 
-[[companies]]
-name = "Kuda"
-region = "nigeria"
-search = '"Kuda" bank'
-
-[[companies]]
-name = "OPay"
-region = "nigeria"
-
-[[companies]]
-name = "PalmPay"
-region = "nigeria"
-
-[[companies]]
-name = "Interswitch"
-region = "nigeria"
-
-[[companies]]
-name = "PiggyVest"
-region = "nigeria"
-
-[[companies]]
-name = "Cowrywise"
-region = "nigeria"
-
-[[companies]]
-name = "Carbon"
-region = "nigeria"
-search = '"Carbon" fintech Nigeria'
-
-# Startups
-[[companies]]
-name = "Bamboo"
-region = "nigeria"
-search = '"Bamboo" (fintech OR investment OR invest)'
-
-[[companies]]
-name = "Risevest"
-region = "nigeria"
-
-[[companies]]
-name = "LemFi"
-region = "nigeria"
-
-[[companies]]
-name = "Raenest"
-region = "nigeria"
-search = '"Raenest" OR "Geegpay"'
-
-[[companies]]
-name = "Trove"
-region = "nigeria"
-search = '"Trove" (fintech OR investment) Nigeria'
+[[feeds]]
+name = "Worn & Wound"
+url = "https://wornandwound.com/feed/"

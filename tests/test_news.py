@@ -5,59 +5,47 @@ from pathlib import Path
 import pytest
 
 from radar.news import (
-    clean_title,
+    clean,
     collect_news,
-    google_news_url,
     is_recent,
     merge_duplicates,
     newest_first,
     parse_date,
     parse_feed,
-    search_query,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
-PAYSTACK_FEED = (FIXTURES / "google_news_paystack.xml").read_text(encoding="utf-8")
-NOW = datetime(2026, 11, 22, 11, 0, tzinfo=timezone.utc)
+FRATELLO = (FIXTURES / "feed_fratello.xml").read_text(encoding="utf-8")
+MONOCHROME = (FIXTURES / "feed_monochrome.xml").read_text(encoding="utf-8")
+EDGE_CASES = (FIXTURES / "feed_edge_cases.xml").read_text(encoding="utf-8")
+NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+FEEDS = {
+    "feeds": [
+        {"name": "Fratello", "url": "https://www.fratellowatches.com/feed/"},
+        {"name": "Monochrome", "url": "https://monochrome-watches.com/feed/"},
+    ]
+}
 
 
-def make_item(title, hours_ago=1, companies=("Paystack",)):
-    """A headline dict like parse_feed returns, published `hours_ago` before NOW."""
+def make_item(title, hours_ago=1, source="Fratello"):
+    """An article dict like parse_feed returns, published `hours_ago` before NOW."""
     return {
         "title": title,
         "link": f"https://example.com/{title}",
-        "source": "Example",
+        "source": source,
         "published": NOW - timedelta(hours=hours_ago),
-        "companies": list(companies),
+        "tags": [],
     }
 
 
-def test_search_query_defaults_to_quoted_name():
-    assert search_query({"name": " Paystack "}) == '"Paystack"'
+def saved_feeds(url):
+    """Answer each feed URL with its saved response; no network."""
+    return FRATELLO if "fratellowatches" in url else MONOCHROME
 
 
-def test_search_query_uses_custom_search():
-    assert search_query({"name": "Kuda", "search": '"Kuda" bank'}) == '"Kuda" bank'
-
-
-def test_google_news_url_encodes_query_for_nigeria():
-    url = google_news_url('"Kuda" bank')
-    assert url.startswith("https://news.google.com/rss/search?")
-    assert "q=%22Kuda%22+bank" in url
-    assert "gl=NG" in url and "ceid=NG%3Aen" in url
-
-
-@pytest.mark.parametrize(
-    "title, source, expected",
-    [
-        ("Big news - TechCabal", "TechCabal", "Big news"),
-        ("Big news - TechCabal", "Other", "Big news - TechCabal"),
-        ("  Big   news  ", "", "Big news"),
-        ("A - B - TechCabal", "TechCabal", "A - B"),
-    ],
-)
-def test_clean_title(title, source, expected):
-    assert clean_title(title, source) == expected
+@pytest.mark.parametrize("text, expected", [("  a   b ", "a b"), (None, ""), ("", "")])
+def test_clean(text, expected):
+    assert clean(text) == expected
 
 
 def test_parse_date_gmt():
@@ -75,39 +63,58 @@ def test_parse_date_invalid(text):
     assert parse_date(text) is None
 
 
-def test_parse_feed_reads_fixture():
-    items = parse_feed(PAYSTACK_FEED, "Paystack")
-    assert len(items) == 3  # the item without a link is skipped
+def test_parse_feed_reads_real_fratello_feed():
+    items = parse_feed(FRATELLO, "Fratello")
+    assert len(items) == 10
     first = items[0]
-    assert first["title"] == "Paystack launches faster payouts for small merchants"
-    assert first["source"] == "TechNews NG"
-    assert first["link"] == "https://news.google.com/rss/articles/sample-1"
-    assert first["companies"] == ["Paystack"]
-    assert items[1]["title"] == "Nigerian fintechs react to new CBN guidelines"
+    assert first["title"] == (
+        "Introducing The Louis Vuitton Tambour Convergence Mirror Steel: U Can’t Touch This"
+    )
+    assert first["link"] == (
+        "https://www.fratellowatches.com/introducing-the-louis-vuitton-tambour-convergence-mirror-steel/"
+    )
+    assert first["source"] == "Fratello"
+    assert first["published"] == datetime(2026, 11, 30, 10, 0, 54, tzinfo=timezone.utc)
+    assert first["tags"] == ["Watch Releases", "Watch Releases 2026"]
 
 
-def test_parse_feed_invalid_xml():
+def test_parse_feed_decodes_html_entities_in_titles():
+    titles = [item["title"] for item in parse_feed(MONOCHROME, "Monochrome")]
+    assert "Introducing – Citizen Drops 4 Limited Editions of its Sharp Series 8 831 Automatic" in titles
+
+
+def test_parse_feed_edge_cases():
+    items = parse_feed(EDGE_CASES, "Edge")
+    # The items without a link or a title are skipped; a broken date is kept as None
+    assert [item["title"] for item in items] == [
+        "Introducing the Example Diver",
+        "A release with a broken date",
+    ]
+    assert items[0]["published"].tzinfo == timezone.utc
+    assert items[1]["published"] is None
+    assert items[0]["tags"] == []
+
+
+def test_parse_feed_rejects_a_blocked_page():
+    blocked = "<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title>"
     with pytest.raises(ValueError, match="not valid XML"):
-        parse_feed("<rss><channel>", "Paystack")
+        parse_feed(blocked, "WatchTime")
 
 
 def test_parse_feed_empty_channel():
-    assert parse_feed("<rss><channel></channel></rss>", "Paystack") == []
+    assert parse_feed("<rss><channel></channel></rss>", "Fratello") == []
 
 
 def test_is_recent_boundaries():
-    assert is_recent(make_item("a", hours_ago=24), NOW)
-    assert not is_recent(make_item("a", hours_ago=24.01), NOW)
+    assert is_recent(make_item("a", hours_ago=7 * 24), NOW)
+    assert not is_recent(make_item("a", hours_ago=7 * 24 + 0.01), NOW)
     assert not is_recent({**make_item("a"), "published": None}, NOW)
 
 
 def test_merge_duplicates_ignores_case_and_punctuation():
-    first = make_item("Paystack raises $10M!", companies=["Paystack"])
-    second = make_item("paystack raises $10m", companies=["Flutterwave"])
-    merged = merge_duplicates([first, second])
-    assert len(merged) == 1
-    assert merged[0]["companies"] == ["Paystack", "Flutterwave"]
-    assert first["companies"] == ["Paystack"]  # the input is not changed
+    first = make_item("New Release: MING 51.01 Halo!", source="aBlogtoWatch")
+    second = make_item("new release ming 51 01 halo", source="Fratello")
+    assert merge_duplicates([first, second]) == [first]
 
 
 def test_merge_duplicates_keeps_different_stories():
@@ -119,70 +126,47 @@ def test_newest_first():
     assert [item["title"] for item in newest_first(items)] == ["new", "old"]
 
 
-def test_collect_news_offline():
-    config = {
-        "companies": [
-            {"name": "Paystack", "region": "nigeria"},
-            {"name": "Kuda", "region": "nigeria", "search": '"Kuda" bank'},
-        ]
-    }
-    fetched = []
-
-    def fake_fetch(url):
-        fetched.append(url)
-        if "Kuda" in url:
-            raise OSError("timed out")
-        return PAYSTACK_FEED
-
-    items, errors = collect_news(config, NOW, fetch=fake_fetch)
-
-    assert len(fetched) == 2
-    # Only the two items from the last 24 hours, newest first
-    assert [item["title"] for item in items] == [
-        "Paystack launches faster payouts for small merchants",
-        "Nigerian fintechs react to new CBN guidelines",
-    ]
-    assert errors == ["Kuda: timed out"]
-
-
-def test_collect_news_merges_story_found_by_two_companies():
-    config = {
-        "companies": [
-            {"name": "Paystack", "region": "nigeria"},
-            {"name": "Flutterwave", "region": "nigeria"},
-        ]
-    }
-    items, errors = collect_news(config, NOW, fetch=lambda url: PAYSTACK_FEED)
+def test_collect_news_offline_mixes_sites_newest_first():
+    items, errors = collect_news(FEEDS, NOW, fetch=saved_feeds)
     assert errors == []
-    assert len(items) == 2
-    assert items[0]["companies"] == ["Paystack", "Flutterwave"]
+    assert len(items) == 20  # every article in both feeds is from the last 7 days
+    assert [(item["source"], item["title"][:30]) for item in items[:3]] == [
+        ("Fratello", "Introducing The Louis Vuitton "),
+        ("Monochrome", "Introducing – Formex x Scottis"),
+        ("Monochrome", "Introducing – Discovering Ukiy"),
+    ]
 
 
-def test_collect_news_reports_bad_xml():
-    config = {"companies": [{"name": "Paystack", "region": "nigeria"}]}
-    items, errors = collect_news(config, NOW, fetch=lambda url: "not xml")
-    assert items == []
-    assert errors[0].startswith("Paystack: feed is not valid XML")
+def test_collect_news_keeps_only_the_last_week():
+    later = NOW + timedelta(days=4)  # 4 Dec 12:00: only articles from 27 Nov 12:00 count
+    items, _ = collect_news(FEEDS, later, fetch=saved_feeds)
+    assert all(item["published"] >= later - timedelta(days=7) for item in items)
+    assert len(items) == 15  # 8 from Fratello, 7 from Monochrome
+
+
+def test_collect_news_reports_a_blocked_site_and_keeps_the_rest():
+    config = {"feeds": [{"name": "WatchTime", "url": "https://www.watchtime.com/feed/"}, *FEEDS["feeds"]]}
+
+    def fetch(url):
+        if "watchtime" in url:
+            return "<!DOCTYPE html><html>Sorry, you have been blocked"
+        return saved_feeds(url)
+
+    items, errors = collect_news(config, NOW, fetch=fetch)
+    assert len(items) == 20
+    assert len(errors) == 1 and errors[0].startswith("WatchTime: feed is not valid XML")
 
 
 def test_collect_news_survives_broken_http_response():
-    config = {
-        "companies": [
-            {"name": "Paystack", "region": "nigeria"},
-            {"name": "Kuda", "region": "nigeria"},
-            {"name": "Flutterwave", "region": "nigeria"},
-        ]
-    }
     fetched = []
 
-    def fake_fetch(url):
+    def fetch(url):
         fetched.append(url)
-        if "Kuda" in url:
+        if "fratellowatches" in url:
             raise http.client.IncompleteRead(b"partial")
-        return PAYSTACK_FEED
+        return saved_feeds(url)
 
-    items, errors = collect_news(config, NOW, fetch=fake_fetch)
-
-    assert len(fetched) == 3  # the company after the broken one is still fetched
-    assert len(items) == 2  # earlier results are kept
-    assert len(errors) == 1 and errors[0].startswith("Kuda: ")
+    items, errors = collect_news(FEEDS, NOW, fetch=fetch)
+    assert len(fetched) == 2  # the feed after the broken one is still fetched
+    assert {item["source"] for item in items} == {"Monochrome"}
+    assert len(errors) == 1 and errors[0].startswith("Fratello: ")
