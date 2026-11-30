@@ -130,8 +130,10 @@ def parse_ranking(text, item_count, limit):
         raise AIError("reply had no usable picks")
 
     one_thing = data.get("one_thing")
-    one_thing = shorten(one_thing, MAX_ONE_THING_LENGTH) if isinstance(one_thing, str) else ""
-    return one_thing, picks
+    # With nothing picked there is no release to sum up, whatever the model wrote
+    if not picks or not isinstance(one_thing, str):
+        return "", picks
+    return shorten(one_thing, MAX_ONE_THING_LENGTH), picks
 
 
 def call_gemini(prompt, api_key, model, timeout=60, waits=RETRY_WAITS, sleep=time.sleep):

@@ -147,6 +147,8 @@ def test_parse_ranking_empty_picks_is_a_valid_answer():
     # A quiet week: the prompt says "up to", so choosing nothing is allowed
     assert parse_ranking(reply("", []), 3, 5) == ("", [])
 
+def test_parse_ranking_drops_the_summary_when_nothing_is_picked():
+    assert parse_ranking(reply("Brand Model launches.", []), 3, 5) == ("", [])
 
 def test_parse_ranking_no_usable_picks():
     bad = [{"id": 99, "why": "out of range"}, {"id": 0, "why": "  "}]
