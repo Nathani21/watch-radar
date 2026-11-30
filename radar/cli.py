@@ -16,13 +16,13 @@ from radar.news import collect_news, fetch_url
 ROOT = Path(__file__).parent.parent
 PREVIEW_PATH = ROOT / "preview.html"
 ENV_PATH = ROOT / ".env"
-AI_FAILED_NOTE = "AI ranking was unavailable today, so these are the newest headlines."
+AI_FAILED_NOTE = "AI ranking was unavailable this week, so these are the newest articles."
 
 
 def parse_args(argv):
     """Read the command line options."""
     parser = argparse.ArgumentParser(
-        prog="python -m radar", description="Build the fintech-radar daily digest."
+        prog="python -m radar", description="Build the watch-radar weekly digest."
     )
     parser.add_argument(
         "--send", action="store_true", help="email the digest (default: only write preview.html)"
@@ -31,7 +31,7 @@ def parse_args(argv):
 
 
 def choose_news(news, limit, settings, api_key, ask):
-    """Pick the headlines to show: AI-ranked when a key is set, otherwise the newest.
+    """Pick the articles to show: AI-ranked when a key is set, otherwise the newest.
 
     Returns (shown, one_thing, notes). If the AI fails, falls back to the newest and adds a note,
     so the email always goes out.

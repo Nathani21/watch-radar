@@ -1,6 +1,6 @@
 """Turn collected items into the daily email: a subject, an HTML body and a plain-text body.
 
-The email is a list of sections (News now, others later). Pure functions only.
+The email is a list of sections (New releases now, others later). Pure functions only.
 All outside text is HTML-escaped, because it comes from the internet and must never be
 able to inject markup into the email.
 """
@@ -13,13 +13,14 @@ MUTED = "color:#6b7280;font-size:12px"
 
 
 def format_age(published, now):
-    """Describe a publish time briefly: '45m ago', '3h ago', or a Lagos date and time."""
+    """Describe a publish time briefly: '45m ago', '3h ago', '1 day ago', '6 days ago'."""
     age = now - published
     if age < timedelta(hours=1):
         return f"{max(int(age.total_seconds() // 60), 0)}m ago"
     if age < timedelta(hours=24):
         return f"{int(age.total_seconds() // 3600)}h ago"
-    return published.astimezone(LAGOS).strftime("%d %b, %H:%M WAT")
+    days = age.days
+    return "1 day ago" if days == 1 else f"{days} days ago"
 
 
 def safe_link(url):
@@ -34,18 +35,18 @@ def failed_names(errors):
 
 
 def news_section(items, total):
-    """The News section: `items` are the chosen headlines, `total` how many were collected."""
+    """The New releases section: `items` are the chosen articles, `total` how many came in."""
     return {
-        "title": "News",
+        "title": "New releases",
         "items": items,
         "total": total,
-        "noun": ("headline", "headlines"),
-        "empty": "No new articles in the last 7 days.",
+        "noun": ("release", "releases"),
+        "empty": "No new watch releases in the last 7 days.",
     }
 
 
 def count_label(count, noun):
-    """'1 headline', '3 headlines'."""
+    """'1 release', '3 releases'."""
     return f"{count} {noun[0] if count == 1 else noun[1]}"
 
 
@@ -57,7 +58,7 @@ def build_subject(sections, now):
         for section in sections
         if section["items"]
     ]
-    return f"fintech-radar · {day} · {', '.join(counts) if counts else 'quiet day'}"
+    return f"watch-radar · {day} · {', '.join(counts) if counts else 'quiet week'}"
 
 
 def meta_line(item, now):
@@ -112,18 +113,18 @@ def render_html(sections, errors, now, one_thing="", notes=()):
     parts = [
         '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;'
         'color:#1f2933;line-height:1.4">',
-        '<h1 style="font-size:20px;margin:0">fintech-radar</h1>',
+        '<h1 style="font-size:20px;margin:0">watch-radar</h1>',
         f'<p style="{MUTED};margin:2px 0 20px">{escape(date)}</p>',
     ]
     if one_thing:
         parts.append(
             '<p style="background:#ecfdf5;border-left:3px solid #047857;padding:10px 12px;'
-            f'margin:0 0 20px"><strong>Today:</strong> {escape(one_thing)}</p>'
+            f'margin:0 0 20px"><strong>This week:</strong> {escape(one_thing)}</p>'
         )
     parts += [section_html(section, now) for section in sections]
     if errors:
         names = escape(", ".join(failed_names(errors)))
-        parts.append(f'<p style="{MUTED};margin-top:24px">Couldn\'t reach today: {names}</p>')
+        parts.append(f'<p style="{MUTED};margin-top:24px">Couldn\'t reach this week: {names}</p>')
     parts += [f'<p style="{MUTED}">{escape(note)}</p>' for note in notes]
     parts.append("</div>")
     return "\n".join(parts)
@@ -148,13 +149,13 @@ def section_text(section, now):
 
 def render_text(sections, errors, now, one_thing="", notes=()):
     """Build the plain-text body, for email apps that don't show HTML."""
-    lines = ["fintech-radar", now.astimezone(LAGOS).strftime("%A %d %B %Y"), ""]
+    lines = ["watch-radar", now.astimezone(LAGOS).strftime("%A %d %B %Y"), ""]
     if one_thing:
-        lines += [f"TODAY: {one_thing}", ""]
+        lines += [f"THIS WEEK: {one_thing}", ""]
     for section in sections:
         lines += section_text(section, now)
     if errors:
-        lines.append(f"Couldn't reach today: {', '.join(failed_names(errors))}")
+        lines.append(f"Couldn't reach this week: {', '.join(failed_names(errors))}")
     lines += list(notes)
     return "\n".join(lines).rstrip() + "\n"
 

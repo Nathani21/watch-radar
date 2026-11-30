@@ -6,7 +6,7 @@ from radar.emailer import build_message, load_env_file, missing_settings, parse_
 def test_build_message_has_text_and_html():
     message = build_message("Subject", "<p>Hi</p>", "Hi", "me@gmail.com", "you@gmail.com")
     assert message["Subject"] == "Subject"
-    assert message["From"] == "fintech-radar <me@gmail.com>"
+    assert message["From"] == "watch-radar <me@gmail.com>"
     assert message["To"] == "you@gmail.com"
     assert message.get_body(("plain",)).get_content().strip() == "Hi"
     assert message.get_body(("html",)).get_content().strip() == "<p>Hi</p>"

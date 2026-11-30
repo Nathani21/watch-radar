@@ -65,7 +65,7 @@ def check_feeds(feeds):
 
 
 def check_ai(ai):
-    """Check the optional [ai] section: a model ID and how many headlines the AI chooses from."""
+    """Check the optional [ai] section: a model ID and how many articles the AI chooses from."""
     if ai is None:
         return
     if not isinstance(ai, dict):

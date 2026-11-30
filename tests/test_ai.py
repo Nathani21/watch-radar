@@ -49,15 +49,22 @@ def test_build_prompt_numbers_headlines_from_zero():
     prompt = build_prompt(ITEMS, 2)
     assert "0. Story A (TechCabal)" in prompt
     assert "1. Story B (unknown source)" in prompt
-    assert "Choose up to 2 headlines" in prompt
+    assert "Choose up to 2 articles" in prompt
     assert '{"one_thing": "...", "picks": [{"id": 3, "why": "..."}]}' in prompt
 
 
-def test_prompt_prefers_startups_and_limits_government_news():
+def test_build_prompt_shows_each_sites_tags():
+    item = {**make_item("Introducing the Example Diver", "Monochrome"), "tags": ["Novelty", "2026"]}
+    prompt = build_prompt([item], 1)
+    assert "0. Introducing the Example Diver (Monochrome; tags: Novelty, 2026)" in prompt
+
+
+def test_prompt_asks_for_new_releases_only():
     prompt = build_prompt(ITEMS, 5)
-    assert "Prefer startup and product news" in prompt
-    assert "at most one government or regulation story" in prompt
-    assert "Skip government support schemes" in prompt
+    assert "newly released or newly announced watches" in prompt
+    assert "Skip podcasts, giveaways, buying guides" in prompt
+    assert "When several sites cover the same new watch, choose only one" in prompt
+    assert "Do not invent prices" in prompt
 
 
 def test_build_request_asks_for_json():
