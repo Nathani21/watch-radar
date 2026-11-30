@@ -100,6 +100,26 @@ def test_parse_feed_rejects_a_blocked_page():
     with pytest.raises(ValueError, match="not valid XML"):
         parse_feed(blocked, "WatchTime")
 
+@pytest.mark.parametrize(
+    "text, shown",
+    [
+        ("<html><body>Blocked</body></html>", "<html>"),
+        ("<rss></rss>", "<rss>"),
+        ('<feed xmlns="http://www.w3.org/2005/Atom"></feed>', "Atom}feed>"),
+    ],
+)
+def test_parse_feed_rejects_valid_xml_that_is_not_rss(text, shown):
+    with pytest.raises(ValueError, match="not an RSS feed") as error:
+        parse_feed(text, "Fratello")
+    assert shown in str(error.value)
+
+
+def test_collect_news_reports_a_tidy_blocked_page():
+    config = {"feeds": [FEEDS["feeds"][0]]}
+    blocked = "<html><body>Blocked</body></html>"
+    items, errors = collect_news(config, NOW, fetch=lambda url: blocked)
+    assert items == []
+    assert errors == ["Fratello: not an RSS feed (got <html>)"]
 
 def test_parse_feed_empty_channel():
     assert parse_feed("<rss><channel></channel></rss>", "Fratello") == []

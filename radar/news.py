@@ -35,13 +35,17 @@ def parse_date(text):
 def parse_feed(xml_text, source):
     """Parse RSS text into a list of article dicts, each labelled with the site's name.
 
-    Items without a title or link are skipped. Raises ValueError if the text is not valid XML
-    (for example an HTML "you have been blocked" page).
+    Items without a title or link are skipped. Raises ValueError if the text is not an RSS
+    feed (for example an HTML "you have been blocked" page), even if it is valid XML.
     """
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as error:
         raise ValueError(f"feed is not valid XML ({error})") from error
+    # A tidy HTML page (for example "<html><body>Blocked</body></html>") is valid XML too.
+    # Without this check it would look like a feed with no articles.
+    if root.tag != "rss" or root.find("channel") is None:
+        raise ValueError(f"not an RSS feed (got <{root.tag}>)")
     items = []
     for item in root.iter("item"):
         title, link = clean(item.findtext("title")), clean(item.findtext("link"))
