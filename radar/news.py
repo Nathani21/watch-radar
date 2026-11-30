@@ -5,12 +5,16 @@ Parsing, filtering and merging are pure functions. Only fetch_url touches the ne
 
 import http.client
 import re
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 WINDOW_DAYS = 7  # a weekly email looks back one week
+# Feeds list only their latest posts (often 10), which on a busy site is 3 or 4 days.
+# WordPress serves older posts at ?paged=2, ?paged=3, ...; read at most this many pages.
+MAX_PAGES = 3
 USER_AGENT = "watch-radar/0.1 (weekly watch release digest)"
 
 
@@ -64,6 +68,26 @@ def parse_feed(xml_text, source):
     return items
 
 
+def page_url(url, page):
+    """The feed address for a page: page 1 is the address as given, later pages add ?paged=N."""
+    if page == 1:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    query = [
+        (key, value)
+        for key, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if key != "paged"
+    ]
+    query.append(("paged", str(page)))
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def reaches_back(articles, now, days=WINDOW_DAYS):
+    """True if even the oldest dated article is inside the window, so older ones may be too."""
+    dates = [item["published"] for item in articles if item["published"] is not None]
+    return bool(dates) and min(dates) >= now - timedelta(days=days)
+
+
 def is_recent(item, now, days=WINDOW_DAYS):
     """Return True if the item has a publish time no older than `days` before `now`."""
     published = item["published"]
@@ -103,12 +127,31 @@ def collect_news(config, now, fetch=fetch_url):
     """
     items, errors = [], []
     for feed in config["feeds"]:
-        name = feed["name"].strip()
+        found, problem = collect_feed(feed["name"].strip(), feed["url"].strip(), now, fetch)
+        items.extend(found)
+        if problem:
+            errors.append(problem)
+    return newest_first(merge_duplicates(items)), errors
+
+
+def collect_feed(name, url, now, fetch):
+    """The last week's articles from one site, reading older pages while they're needed.
+
+    Returns (articles, error or None). The next page is read only if every dated article so
+    far is inside the window. A page with nothing new (a feed that ignores ?paged=) stops it.
+    If a later page fails, the earlier pages' articles are kept and the error names the page.
+    """
+    articles, seen = [], set()
+    for page in range(1, MAX_PAGES + 1):
         try:
-            articles = parse_feed(fetch(feed["url"].strip()), name)
+            found = parse_feed(fetch(page_url(url, page)), name)
         # http.client errors such as IncompleteRead are not OSErrors, so catch them too
         except (OSError, ValueError, http.client.HTTPException) as error:
-            errors.append(f"{name}: {error}")
-            continue
-        items.extend(item for item in articles if is_recent(item, now))
-    return newest_first(merge_duplicates(items)), errors
+            label = name if page == 1 else f"{name} page {page}"
+            return articles, f"{label}: {error}"
+        new = [item for item in found if item["link"] not in seen]
+        seen.update(item["link"] for item in new)
+        articles.extend(item for item in new if is_recent(item, now))
+        if not new or not reaches_back(new, now):
+            break
+    return articles, None

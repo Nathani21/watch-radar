@@ -5,17 +5,23 @@ from pathlib import Path
 import pytest
 
 from radar.news import (
+    MAX_PAGES,
     clean,
+    collect_feed,
     collect_news,
     is_recent,
     merge_duplicates,
     newest_first,
+    page_url,
     parse_date,
     parse_feed,
+    reaches_back,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FRATELLO = (FIXTURES / "feed_fratello.xml").read_text(encoding="utf-8")
+FRATELLO_PAGE2 = (FIXTURES / "feed_fratello_page2.xml").read_text(encoding="utf-8")
+EMPTY = "<rss><channel></channel></rss>"
 MONOCHROME = (FIXTURES / "feed_monochrome.xml").read_text(encoding="utf-8")
 EDGE_CASES = (FIXTURES / "feed_edge_cases.xml").read_text(encoding="utf-8")
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
@@ -39,8 +45,17 @@ def make_item(title, hours_ago=1, source="Fratello"):
 
 
 def saved_feeds(url):
-    """Answer each feed URL with its saved response; no network."""
-    return FRATELLO if "fratellowatches" in url else MONOCHROME
+    """Answer each feed URL with its saved response; no network.
+
+    Fratello has pages 1 and 2 saved; any later page, or Monochrome's page 2, is empty.
+    """
+    if url == "https://www.fratellowatches.com/feed/":
+        return FRATELLO
+    if url == "https://www.fratellowatches.com/feed/?paged=2":
+        return FRATELLO_PAGE2
+    if url == "https://monochrome-watches.com/feed/":
+        return MONOCHROME
+    return EMPTY
 
 
 @pytest.mark.parametrize("text, expected", [("  a   b ", "a b"), (None, ""), ("", "")])
@@ -100,6 +115,7 @@ def test_parse_feed_rejects_a_blocked_page():
     with pytest.raises(ValueError, match="not valid XML"):
         parse_feed(blocked, "WatchTime")
 
+
 @pytest.mark.parametrize(
     "text, shown",
     [
@@ -120,6 +136,7 @@ def test_collect_news_reports_a_tidy_blocked_page():
     items, errors = collect_news(config, NOW, fetch=lambda url: blocked)
     assert items == []
     assert errors == ["Fratello: not an RSS feed (got <html>)"]
+
 
 def test_parse_feed_empty_channel():
     assert parse_feed("<rss><channel></channel></rss>", "Fratello") == []
@@ -149,7 +166,7 @@ def test_newest_first():
 def test_collect_news_offline_mixes_sites_newest_first():
     items, errors = collect_news(FEEDS, NOW, fetch=saved_feeds)
     assert errors == []
-    assert len(items) == 20  # every article in both feeds is from the last 7 days
+    assert len(items) == 30  # Fratello pages 1 and 2 plus Monochrome: all from the last 7 days
     assert [(item["source"], item["title"][:30]) for item in items[:3]] == [
         ("Fratello", "Introducing The Louis Vuitton "),
         ("Monochrome", "Introducing – Formex x Scottis"),
@@ -161,7 +178,7 @@ def test_collect_news_keeps_only_the_last_week():
     later = NOW + timedelta(days=4)  # 4 Dec 12:00: only articles from 27 Nov 12:00 count
     items, _ = collect_news(FEEDS, later, fetch=saved_feeds)
     assert all(item["published"] >= later - timedelta(days=7) for item in items)
-    assert len(items) == 15  # 8 from Fratello, 7 from Monochrome
+    assert len(items) == 15  # 8 from Fratello (page 2 is all older), 7 from Monochrome
 
 
 def test_collect_news_reports_a_blocked_site_and_keeps_the_rest():
@@ -173,7 +190,7 @@ def test_collect_news_reports_a_blocked_site_and_keeps_the_rest():
         return saved_feeds(url)
 
     items, errors = collect_news(config, NOW, fetch=fetch)
-    assert len(items) == 20
+    assert len(items) == 30
     assert len(errors) == 1 and errors[0].startswith("WatchTime: feed is not valid XML")
 
 
@@ -187,6 +204,104 @@ def test_collect_news_survives_broken_http_response():
         return saved_feeds(url)
 
     items, errors = collect_news(FEEDS, NOW, fetch=fetch)
-    assert len(fetched) == 2  # the feed after the broken one is still fetched
+    # The feed after the broken one is still fetched (Monochrome page 1, then its empty page 2)
+    assert fetched[1:] == [
+        "https://monochrome-watches.com/feed/",
+        "https://monochrome-watches.com/feed/?paged=2",
+    ]
     assert {item["source"] for item in items} == {"Monochrome"}
     assert len(errors) == 1 and errors[0].startswith("Fratello: ")
+
+
+# --- older pages
+
+
+@pytest.mark.parametrize(
+    "url, page, expected",
+    [
+        ("https://example.com/feed/", 1, "https://example.com/feed/"),
+        ("https://example.com/feed/", 2, "https://example.com/feed/?paged=2"),
+        ("https://example.com/feed/?paged=2", 3, "https://example.com/feed/?paged=3"),
+        ("https://example.com/feed/?cat=5", 2, "https://example.com/feed/?cat=5&paged=2"),
+    ],
+)
+def test_page_url(url, page, expected):
+    assert page_url(url, page) == expected
+
+
+def test_reaches_back():
+    assert reaches_back([make_item("a", hours_ago=24), make_item("b", hours_ago=2)], NOW)
+    assert not reaches_back([make_item("a", hours_ago=8 * 24)], NOW)
+    assert not reaches_back([{**make_item("a"), "published": None}], NOW)
+    assert not reaches_back([], NOW)
+
+
+def test_collect_feed_reads_page_2_when_page_1_is_all_this_week():
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return saved_feeds(url)
+
+    articles, error = collect_feed("Fratello", "https://www.fratellowatches.com/feed/", NOW, fetch)
+    assert error is None
+    assert len(articles) == 20
+    assert articles[-1]["title"].startswith("After Hours In Glashütte")  # 24 Nov, from page 2
+    # Page 2 still reached back into the week, so page 3 was tried (empty) and stopped it
+    assert fetched == [
+        "https://www.fratellowatches.com/feed/",
+        "https://www.fratellowatches.com/feed/?paged=2",
+        "https://www.fratellowatches.com/feed/?paged=3",
+    ]
+
+
+def test_collect_feed_stops_when_a_page_reaches_past_the_week():
+    later = NOW + timedelta(days=4)  # page 1's oldest (27 Nov 06:00) is before the cut-off
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return saved_feeds(url)
+
+    collect_feed("Fratello", "https://www.fratellowatches.com/feed/", later, fetch)
+    assert fetched == ["https://www.fratellowatches.com/feed/"]
+
+
+def test_collect_feed_stops_if_a_feed_ignores_paging():
+    fetched = []
+
+    def same_page_every_time(url):
+        fetched.append(url)
+        return FRATELLO
+
+    url = "https://example.com/feed/"
+    articles, error = collect_feed("Fratello", url, NOW, same_page_every_time)
+    assert (len(articles), error) == (10, None)
+    assert len(fetched) == 2  # page 2 brought nothing new, so it stopped
+
+
+def test_collect_feed_never_reads_more_than_max_pages():
+    fetched = []
+
+    def endless(url):
+        fetched.append(url)
+        page = len(fetched)
+        return (
+            '<rss><channel><item><title>Post {0}</title><link>https://example.com/{0}</link>'
+            "<pubDate>Mon, 30 Nov 2026 09:00:00 +0000</pubDate></item></channel></rss>"
+        ).format(page)
+
+    articles, _ = collect_feed("Busy", "https://example.com/feed/", NOW, endless)
+    assert len(fetched) == MAX_PAGES
+    assert len(articles) == MAX_PAGES
+
+
+def test_collect_feed_keeps_page_1_when_page_2_fails():
+    def fetch(url):
+        if "paged=2" in url:
+            raise TimeoutError("timed out")
+        return saved_feeds(url)
+
+    articles, error = collect_feed("Fratello", "https://www.fratellowatches.com/feed/", NOW, fetch)
+    assert len(articles) == 10
+    assert error == "Fratello page 2: timed out"
