@@ -4,6 +4,8 @@
 
 A weekly email of the newest watch releases, ranked by AI, with a line on why each one matters.
 
+![A watch-radar email: five new releases, each with a line on why it matters](screenshot.png)
+
 **Status:** work in progress. Started from the news, AI ranking and email code of [fintech-radar](https://github.com/Nathani21/fintech-radar) (v1.2), with its jobs feature removed.
 
 It reads the RSS feeds of four watch news sites (Fratello, Monochrome, aBlogtoWatch, Worn & Wound) and keeps the last 7 days of articles. A feed lists only its latest posts (often 10, which is 3 or 4 days on a busy site), so it also reads older pages (`?paged=2`, up to 3 pages) until the week is covered. The sites are listed in `config.toml`. WatchTime blocks scripts and Time+Tide's feed didn't answer, so they're left out.
