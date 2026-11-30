@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written edge cases. The watches are made up. -->
+<rss version="2.0">
+  <channel>
+    <title>Edge Cases</title>
+    <item>
+      <title>  Introducing   the  Example   Diver  </title>
+      <link>https://example.com/diver</link>
+      <pubDate>Mon, 30 Nov 2026 09:00:00 -0000</pubDate>
+    </item>
+    <item>
+      <title>A release with no link</title>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <link>https://example.com/no-title</link>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>A release with a broken date</title>
+      <link>https://example.com/broken-date</link>
+      <pubDate>yesterday-ish</pubDate>
+    </item>
+  </channel>
+</rss>

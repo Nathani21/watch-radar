@@ -50,8 +50,7 @@ class AIError(Exception):
 def build_prompt(items, limit):
     """Number the headlines and put them into the instructions."""
     lines = [
-        f"{number}. {item['title']} ({item['source'] or 'unknown source'}; "
-        f"found via {', '.join(item['companies'])})"
+        f"{number}. {item['title']} ({item['source'] or 'unknown source'})"
         for number, item in enumerate(items)
     ]
     return INSTRUCTIONS.format(limit=limit, headlines="\n".join(lines))

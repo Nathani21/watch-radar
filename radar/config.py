@@ -1,4 +1,4 @@
-"""Load and check fintech-radar's settings from config.toml.
+"""Load and check watch-radar's settings from config.toml.
 
 Pure logic: no network calls, no email, no secrets.
 """
@@ -7,10 +7,9 @@ import tomllib
 from pathlib import Path
 
 CONFIG_PATH = Path(__file__).parent.parent / "config.toml"
-LIMIT_KEYS = ("max_news", "max_regulation", "max_events")
+LIMIT_KEYS = ("max_news",)
 MAX_LIMIT = 10
-REGIONS = ("nigeria", "africa", "international")
-AI_DEFAULTS = {"model": "gemini-3.1-flash-lite", "max_candidates": 40}
+AI_DEFAULTS = {"model": "gemini-3.1-flash-lite", "max_candidates": 60}
 MAX_CANDIDATES = 100
 
 
@@ -24,7 +23,7 @@ def parse_config(text):
     except tomllib.TOMLDecodeError as error:
         raise ValueError(f"config.toml is not valid TOML: {error}") from error
     check_digest(data.get("digest"))
-    check_companies(data.get("companies"))
+    check_feeds(data.get("feeds"))
     check_ai(data.get("ai"))
     return data
 
@@ -47,26 +46,22 @@ def check_digest(digest):
             raise ValueError(f"[digest] {key} must be between 0 and {MAX_LIMIT}.")
 
 
-def check_companies(companies):
-    """Check each company: a unique name, a known region, and an optional non-empty search."""
-    if not isinstance(companies, list) or not companies:
-        raise ValueError("config.toml needs at least one [[companies]] entry.")
+def check_feeds(feeds):
+    """Check each feed: a unique name and an https address."""
+    if not isinstance(feeds, list) or not feeds:
+        raise ValueError("config.toml needs at least one [[feeds]] entry.")
     seen = set()
-    for number, company in enumerate(companies, start=1):
-        name = company.get("name") if isinstance(company, dict) else None
+    for number, feed in enumerate(feeds, start=1):
+        name = feed.get("name") if isinstance(feed, dict) else None
         if not isinstance(name, str) or not name.strip():
-            raise ValueError(f"Company #{number} needs a name.")
+            raise ValueError(f"Feed #{number} needs a name.")
         key = name.strip().casefold()
         if key in seen:
             raise ValueError(f"{name.strip()} is listed more than once.")
         seen.add(key)
-        if company.get("region") not in REGIONS:
-            raise ValueError(
-                f"{name.strip()}: region must be one of {', '.join(REGIONS)}."
-            )
-        search = company.get("search")
-        if search is not None and (not isinstance(search, str) or not search.strip()):
-            raise ValueError(f"{name.strip()}: search must be non-empty text if given.")
+        url = feed.get("url")
+        if not isinstance(url, str) or not url.strip().lower().startswith("https://"):
+            raise ValueError(f"{name.strip()}: url must start with https://")
 
 
 def check_ai(ai):
@@ -88,12 +83,3 @@ def ai_settings(config):
     settings = {**AI_DEFAULTS, **config.get("ai", {})}
     settings["model"] = settings["model"].strip()
     return settings
-
-
-def company_names(config, region=None):
-    """Return company names in config order, optionally only those in one region."""
-    return [
-        company["name"].strip()
-        for company in config["companies"]
-        if region is None or company["region"] == region
-    ]

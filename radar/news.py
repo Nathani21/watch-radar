@@ -1,40 +1,22 @@
-"""Collect fintech news headlines from Google News RSS.
+"""Collect recent articles from watch news sites' RSS feeds.
 
 Parsing, filtering and merging are pure functions. Only fetch_url touches the network.
 """
 
 import http.client
 import re
-import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import timedelta, timezone
 from email.utils import parsedate_to_datetime
 
-GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
-WINDOW_HOURS = 24
-USER_AGENT = "fintech-radar/0.1 (personal news digest)"
+WINDOW_DAYS = 7  # a weekly email looks back one week
+USER_AGENT = "watch-radar/0.1 (weekly watch release digest)"
 
 
-def search_query(company):
-    """Return the Google News search text for a company: its custom search, or its quoted name."""
-    search = company.get("search")
-    return search.strip() if search else f'"{company["name"].strip()}"'
-
-
-def google_news_url(query):
-    """Build a Google News RSS search URL for Nigerian English results."""
-    params = {"q": query, "hl": "en-NG", "gl": "NG", "ceid": "NG:en"}
-    return f"{GOOGLE_NEWS_RSS}?{urllib.parse.urlencode(params)}"
-
-
-def clean_title(title, source):
-    """Collapse whitespace and remove the ' - Source' suffix Google News adds to headlines."""
-    title = " ".join(title.split())
-    suffix = f" - {source}"
-    if source and title.endswith(suffix):
-        title = title[: -len(suffix)]
-    return title.strip()
+def clean(text):
+    """Collapse whitespace; missing text becomes ''."""
+    return " ".join((text or "").split())
 
 
 def parse_date(text):
@@ -50,38 +32,42 @@ def parse_date(text):
     return date
 
 
-def parse_feed(xml_text, company_name):
-    """Parse Google News RSS text into a list of headline dicts.
+def parse_feed(xml_text, source):
+    """Parse RSS text into a list of article dicts, each labelled with the site's name.
 
-    Items without a title or link are skipped. Raises ValueError if the text is not valid XML.
+    Items without a title or link are skipped. Raises ValueError if the text is not an RSS
+    feed (for example an HTML "you have been blocked" page), even if it is valid XML.
     """
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as error:
         raise ValueError(f"feed is not valid XML ({error})") from error
+    # A tidy HTML page (for example "<html><body>Blocked</body></html>") is valid XML too.
+    # Without this check it would look like a feed with no articles.
+    if root.tag != "rss" or root.find("channel") is None:
+        raise ValueError(f"not an RSS feed (got <{root.tag}>)")
     items = []
     for item in root.iter("item"):
-        source = (item.findtext("source") or "").strip()
-        title = clean_title(item.findtext("title") or "", source)
-        link = (item.findtext("link") or "").strip()
+        title, link = clean(item.findtext("title")), clean(item.findtext("link"))
         if not title or not link:
             continue
+        tags = [clean(tag.text) for tag in item.findall("category") if clean(tag.text)]
         items.append(
             {
                 "title": title,
                 "link": link,
                 "source": source,
                 "published": parse_date(item.findtext("pubDate")),
-                "companies": [company_name],
+                "tags": tags,
             }
         )
     return items
 
 
-def is_recent(item, now, hours=WINDOW_HOURS):
-    """Return True if the item has a publish time no older than `hours` before `now`."""
+def is_recent(item, now, days=WINDOW_DAYS):
+    """Return True if the item has a publish time no older than `days` before `now`."""
     published = item["published"]
-    return published is not None and published >= now - timedelta(hours=hours)
+    return published is not None and published >= now - timedelta(days=days)
 
 
 def title_key(title):
@@ -90,19 +76,10 @@ def title_key(title):
 
 
 def merge_duplicates(items):
-    """Combine items with the same headline: keep the first and merge their company lists.
-
-    Returns new dicts; the input items are not changed.
-    """
+    """Keep the first of any items with the same headline (feeds sometimes repeat a post)."""
     merged = {}
     for item in items:
-        key = title_key(item["title"])
-        if key not in merged:
-            merged[key] = {**item, "companies": list(item["companies"])}
-            continue
-        for company in item["companies"]:
-            if company not in merged[key]["companies"]:
-                merged[key]["companies"].append(company)
+        merged.setdefault(title_key(item["title"]), item)
     return list(merged.values())
 
 
@@ -119,19 +96,19 @@ def fetch_url(url, timeout=20):
 
 
 def collect_news(config, now, fetch=fetch_url):
-    """Fetch, filter and merge recent headlines for every company in the config.
+    """Fetch, filter and merge the last week's articles from every feed in the config.
 
-    Returns (items, errors). A company whose feed fails is reported in errors and skipped,
-    so one bad feed never stops the digest. `fetch` is swappable so tests stay offline.
+    Returns (items, errors). A feed that fails is reported in errors and skipped, so one bad
+    site never stops the digest. `fetch` is swappable so tests stay offline.
     """
     items, errors = [], []
-    for company in config["companies"]:
-        name = company["name"].strip()
+    for feed in config["feeds"]:
+        name = feed["name"].strip()
         try:
-            feed = parse_feed(fetch(google_news_url(search_query(company))), name)
+            articles = parse_feed(fetch(feed["url"].strip()), name)
         # http.client errors such as IncompleteRead are not OSErrors, so catch them too
         except (OSError, ValueError, http.client.HTTPException) as error:
             errors.append(f"{name}: {error}")
             continue
-        items.extend(item for item in feed if is_recent(item, now))
+        items.extend(item for item in articles if is_recent(item, now))
     return newest_first(merge_duplicates(items)), errors

@@ -4,7 +4,9 @@
 
 A weekly email of the newest watch releases, ranked by AI, with a line on why each one matters.
 
-**Status:** work in progress. This first version is the news, AI ranking and email code from [fintech-radar](https://github.com/Nathani21/fintech-radar) (v1.2), with its jobs feature removed. It still searches fintech news; the next pull requests switch it to watches.
+**Status:** work in progress. Started from the news, AI ranking and email code of [fintech-radar](https://github.com/Nathani21/fintech-radar) (v1.2), with its jobs feature removed.
+
+It reads the RSS feeds of four watch news sites (Fratello, Monochrome, aBlogtoWatch, Worn & Wound) and keeps the last 7 days of articles. The sites are listed in `config.toml`. WatchTime blocks scripts and Time+Tide's feed didn't answer, so they're left out.
 
 ## Run locally
 

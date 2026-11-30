@@ -19,14 +19,13 @@ from radar.ai import (
 NOW = datetime(2026, 11, 22, 11, 0, tzinfo=timezone.utc)
 
 
-def make_item(title, source="TechCabal", companies=("Paystack",)):
+def make_item(title, source="TechCabal"):
     """A news item like collect_news returns."""
     return {
         "title": title,
         "link": "https://example.com/" + title.replace(" ", "-"),
         "source": source,
         "published": NOW,
-        "companies": list(companies),
     }
 
 
@@ -48,8 +47,8 @@ def gemini_response(text, **extra):
 
 def test_build_prompt_numbers_headlines_from_zero():
     prompt = build_prompt(ITEMS, 2)
-    assert "0. Story A (TechCabal; found via Paystack)" in prompt
-    assert "1. Story B (unknown source; found via Paystack)" in prompt
+    assert "0. Story A (TechCabal)" in prompt
+    assert "1. Story B (unknown source)" in prompt
     assert "Choose up to 2 headlines" in prompt
     assert '{"one_thing": "...", "picks": [{"id": 3, "why": "..."}]}' in prompt
 

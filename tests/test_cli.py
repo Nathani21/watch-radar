@@ -6,14 +6,21 @@ from radar.ai import AIError
 from radar.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures"
-FEED = (FIXTURES / "google_news_paystack.xml").read_text(encoding="utf-8")
-NOW = datetime(2026, 11, 22, 11, 0, tzinfo=timezone.utc)
+FEEDS = {
+    "fratellowatches.com": (FIXTURES / "feed_fratello.xml").read_text(encoding="utf-8"),
+    "monochrome-watches.com": (FIXTURES / "feed_monochrome.xml").read_text(encoding="utf-8"),
+}
+EMPTY_FEED = "<rss><channel></channel></rss>"
+NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
 SECRET = "abcd efgh ijkl mnop"
 
 
 def fake_fetch(url):
-    """Every news search gets the sample feed; no network."""
-    return FEED
+    """Fratello and Monochrome get their saved feeds, the other sites an empty one; no network."""
+    for site, body in FEEDS.items():
+        if site in url:
+            return body
+    return EMPTY_FEED
 
 
 def run(tmp_path, argv, env, send=None):
@@ -42,7 +49,7 @@ def test_preview_writes_file_and_sends_nothing(tmp_path, capsys):
     assert code == 0
     assert sent == []
     html = (tmp_path / "preview.html").read_text(encoding="utf-8")
-    assert "Paystack launches faster payouts" in html
+    assert "Louis Vuitton Tambour Convergence Mirror Steel" in html
     assert "Nothing was sent" in capsys.readouterr().out
 
 
@@ -63,7 +70,7 @@ def test_send_uses_env_and_strips_password_spaces(tmp_path):
     assert user == "me@gmail.com"
     assert password == "abcdefghijklmnop"
     assert message["To"] == "me@gmail.com"  # defaults to sending to yourself
-    assert message["Subject"] == "fintech-radar · Sun 22 Nov · 2 headlines"
+    assert message["Subject"] == "fintech-radar · Mon 30 Nov · 5 headlines"
     assert not (tmp_path / "preview.html").exists()
 
 
@@ -121,9 +128,9 @@ def test_preview_uses_ai_ranking(tmp_path):
     assert code == 0
     assert "<strong>Today:</strong> Payouts got faster." in html
     assert "Regulation shapes product." in html
-    assert "CBN guidelines" in html  # pick 1 is the CBN story
-    assert "Paystack launches faster payouts" not in html  # not picked
-    assert "showing 1 of 2" in html
+    assert "Formex x Scottish Watches" in html  # pick 1 is the second newest article
+    assert "Louis Vuitton Tambour" not in html  # not picked
+    assert "showing 1 of 20" in html
 
 
 def test_ai_failure_falls_back_to_newest(tmp_path, capsys):
@@ -134,7 +141,7 @@ def test_ai_failure_falls_back_to_newest(tmp_path, capsys):
     html = (tmp_path / "preview.html").read_text(encoding="utf-8")
     output = capsys.readouterr()
     assert code == 0
-    assert "Paystack launches faster payouts" in html
+    assert "Louis Vuitton Tambour Convergence Mirror Steel" in html
     assert "AI ranking was unavailable today" in html
     assert "AI ranking skipped: Gemini returned HTTP 503" in output.err
     assert "SECRET-KEY" not in output.err + output.out
@@ -203,7 +210,7 @@ def test_max_news_zero_hides_news_and_skips_ai(tmp_path, monkeypatch):
     html = (tmp_path / "preview.html").read_text(encoding="utf-8")
     assert code == 0
     assert "News" not in html
-    assert "No new fintech headlines" not in html
+    assert "No new articles" not in html
 
 
 
