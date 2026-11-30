@@ -1,0 +1,32 @@
+name: Weekly digest
+
+on:
+  schedule:
+    # Cron uses UTC. Mondays at 11:40 UTC: 12:40 in Lagos, 06:40 in New York.
+    # GitHub often starts scheduled runs late, so don't count on the exact minute.
+    - cron: "40 11 * * 1"
+  workflow_dispatch: # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-digest # never send two digests at once
+
+jobs:
+  send-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Build and send the digest
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python -m radar --send

@@ -26,6 +26,16 @@ For AI ranking, create a `.env` file (it's in `.gitignore`, so it never gets com
 GEMINI_API_KEY=your-key-from-google-ai-studio
 ```
 
+## Weekly email
+
+`.github/workflows/digest.yml` runs every Monday at 11:40 UTC (12:40 in Lagos) on GitHub Actions and emails the digest through Gmail. There is no server and no database. To set it up in your own copy:
+
+1. Create a Gmail app password (Google Account → Security → 2-Step Verification → App passwords).
+2. **Settings → Secrets and variables → Actions → New repository secret**: add `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` and `GEMINI_API_KEY`.
+3. **Actions** tab → **Weekly digest** → **Run workflow** to send one now.
+
+The email goes to `GMAIL_ADDRESS` (you send it to yourself). Public repos: GitHub pauses scheduled workflows after 60 days without commits; re-enable it on the Actions tab.
+
 ## License
 
 MIT
