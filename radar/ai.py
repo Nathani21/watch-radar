@@ -27,7 +27,7 @@ Choose up to {limit} articles about newly released or newly announced watches, m
 
 For each choice write "why": one sentence of at most 25 words on why this release is worth a mention. Use only facts in the headline and tags. Do not invent prices, sizes, numbers or details.
 
-Also write "one_thing": one sentence of at most 30 words naming the single biggest release story this week, using only facts in the headlines.
+Also write "one_thing": one sentence of at most 30 words on the single biggest release this week, naming its brand and model, using only facts in the headlines. If you choose nothing, write "".
 
 Reply with JSON only, in exactly this shape:
 {{"one_thing": "...", "picks": [{{"id": 3, "why": "..."}}]}}
@@ -101,8 +101,9 @@ def shorten(text, limit):
 def parse_ranking(text, item_count, limit):
     """Check the model's JSON and return (one_thing, [(index, why), ...]).
 
-    Invalid or duplicate picks are skipped; at most `limit` are kept. Raises AIError if the
-    reply isn't the expected JSON or contains no usable picks.
+    Invalid or duplicate picks are skipped; at most `limit` are kept. An empty picks list is a
+    valid answer (no new releases this week). Raises AIError if the reply isn't the expected
+    JSON, or if it lists picks but none of them is usable.
     """
     try:
         data = json.loads(strip_code_fence(text))
@@ -125,7 +126,7 @@ def parse_ranking(text, item_count, limit):
             continue
         seen.add(index)
         picks.append((index, shorten(why, MAX_WHY_LENGTH)))
-    if not picks:
+    if data["picks"] and not picks:
         raise AIError("reply had no usable picks")
 
     one_thing = data.get("one_thing")

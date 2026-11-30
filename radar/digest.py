@@ -34,14 +34,22 @@ def failed_names(errors):
     return [error.split(":", 1)[0].strip() for error in errors]
 
 
-def news_section(items, total):
-    """The New releases section: `items` are the chosen articles, `total` how many came in."""
+def news_section(items, total, ranked=True):
+    """The articles section: `items` are the chosen articles, `total` how many came in.
+
+    Only an AI-ranked list is called "New releases". The unranked fallback is just the newest
+    articles (it can include buying guides or podcasts), so it gets plain labels.
+    """
+    if ranked:
+        title, noun, empty = "New releases", ("release", "releases"), "watch releases"
+    else:
+        title, noun, empty = "Latest articles", ("article", "articles"), "articles"
     return {
-        "title": "New releases",
+        "title": title,
         "items": items,
         "total": total,
-        "noun": ("release", "releases"),
-        "empty": "No new watch releases in the last 7 days.",
+        "noun": noun,
+        "empty": f"No new {empty} in the last 7 days.",
     }
 
 

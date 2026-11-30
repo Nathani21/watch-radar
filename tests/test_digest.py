@@ -167,6 +167,15 @@ def test_sections_render_in_order_with_their_own_empty_line():
     assert text.index("NEW RELEASES") < text.index("JOBS")
 
 
+def test_unranked_section_is_not_called_releases():
+    subject, html, text = build_digest([news_section([make_item("A")], 4, ranked=False)], [], NOW)
+    assert subject.endswith("1 article")
+    assert ">Latest articles<" in html and "New releases" not in html
+    assert "LATEST ARTICLES (showing 1 of 4)" in text
+    _, empty_html, _ = build_digest([news_section([], 0, ranked=False)], [], NOW)
+    assert "No new articles in the last 7 days." in empty_html
+
+
 def test_hidden_section_is_not_mentioned():
     _, html, text = build_digest([], [], NOW)
     assert "News" not in html

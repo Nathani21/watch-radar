@@ -17,6 +17,7 @@ ROOT = Path(__file__).parent.parent
 PREVIEW_PATH = ROOT / "preview.html"
 ENV_PATH = ROOT / ".env"
 AI_FAILED_NOTE = "AI ranking was unavailable this week, so these are the newest articles."
+NO_KEY_NOTE = "AI ranking is off (no Gemini key), so these are the newest articles."
 
 
 def parse_args(argv):
@@ -33,20 +34,20 @@ def parse_args(argv):
 def choose_news(news, limit, settings, api_key, ask):
     """Pick the articles to show: AI-ranked when a key is set, otherwise the newest.
 
-    Returns (shown, one_thing, notes). If the AI fails, falls back to the newest and adds a note,
-    so the email always goes out.
+    Returns (shown, one_thing, notes, ranked). Without a key, or if the AI fails, falls back
+    to the newest with a note saying so, so the email always goes out.
     """
     if not api_key:
         print("AI ranking off: GEMINI_API_KEY not set.", file=sys.stderr)
-        return news[:limit], "", []
+        return news[:limit], "", [NO_KEY_NOTE], False
     try:
         shown, one_thing = rank_news(
             news, limit, api_key, settings["model"], settings["max_candidates"], ask=ask
         )
     except AIError as error:
         print(f"AI ranking skipped: {error}", file=sys.stderr)
-        return news[:limit], "", [AI_FAILED_NOTE]
-    return shown, one_thing, []
+        return news[:limit], "", [AI_FAILED_NOTE], False
+    return shown, one_thing, [], True
 
 
 def main(
@@ -86,10 +87,10 @@ def main(
     sections, one_thing, notes = [], "", []
     max_news = config["digest"]["max_news"]
     if max_news > 0:  # 0 hides the section, so don't spend an AI call on it
-        shown, one_thing, notes = choose_news(
+        shown, one_thing, notes, ranked = choose_news(
             news, max_news, ai_settings(config), env.get("GEMINI_API_KEY", "").strip(), ask
         )
-        sections.append(news_section(shown, len(news)))
+        sections.append(news_section(shown, len(news), ranked))
     subject, html, text = build_digest(sections, errors, now, one_thing, notes)
 
     if not args.send:
