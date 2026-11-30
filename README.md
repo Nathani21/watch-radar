@@ -32,7 +32,8 @@ GEMINI_API_KEY=your-key-from-google-ai-studio
 
 1. Create a Gmail app password (Google Account → Security → 2-Step Verification → App passwords).
 2. **Settings → Secrets and variables → Actions → New repository secret**: add `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` and `GEMINI_API_KEY`.
-3. **Actions** tab → **Weekly digest** → **Run workflow** to send one now.
+3. **Actions** tab. In a fork, GitHub turns workflows off: click **I understand my workflows, go ahead and enable them**, then **Weekly digest** → **Enable workflow**. Without this the Monday schedule never runs, even with the secrets set.
+4. **Weekly digest** → **Run workflow** to send one now.
 
 The email goes to `GMAIL_ADDRESS` (you send it to yourself). Public repos: GitHub pauses scheduled workflows after 60 days without commits; re-enable it on the Actions tab.
 
