@@ -6,7 +6,7 @@ A weekly email of the newest watch releases, ranked by AI, with a line on why ea
 
 **Status:** work in progress. Started from the news, AI ranking and email code of [fintech-radar](https://github.com/Nathani21/fintech-radar) (v1.2), with its jobs feature removed.
 
-It reads the RSS feeds of four watch news sites (Fratello, Monochrome, aBlogtoWatch, Worn & Wound) and keeps the last 7 days of articles. The sites are listed in `config.toml`. WatchTime blocks scripts and Time+Tide's feed didn't answer, so they're left out.
+It reads the RSS feeds of four watch news sites (Fratello, Monochrome, aBlogtoWatch, Worn & Wound) and keeps the last 7 days of articles. A feed lists only its latest posts (often 10, which is 3 or 4 days on a busy site), so it also reads older pages (`?paged=2`, up to 3 pages) until the week is covered. The sites are listed in `config.toml`. WatchTime blocks scripts and Time+Tide's feed didn't answer, so they're left out.
 
 With a Gemini API key, Gemini (free tier) picks the week's best **new releases**, skipping podcasts, giveaways, buying guides and history pieces, and writes one line on why each one matters, using only facts from the headline. Without a key, or if Gemini is down, the email shows the newest articles and says so.
 
