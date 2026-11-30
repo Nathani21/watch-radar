@@ -49,15 +49,24 @@ def test_build_prompt_numbers_headlines_from_zero():
     prompt = build_prompt(ITEMS, 2)
     assert "0. Story A (TechCabal)" in prompt
     assert "1. Story B (unknown source)" in prompt
-    assert "Choose up to 2 headlines" in prompt
+    assert "Choose up to 2 articles" in prompt
     assert '{"one_thing": "...", "picks": [{"id": 3, "why": "..."}]}' in prompt
 
 
-def test_prompt_prefers_startups_and_limits_government_news():
+def test_build_prompt_shows_each_sites_tags():
+    item = {**make_item("Introducing the Example Diver", "Monochrome"), "tags": ["Novelty", "2026"]}
+    prompt = build_prompt([item], 1)
+    assert "0. Introducing the Example Diver (Monochrome; tags: Novelty, 2026)" in prompt
+
+
+def test_prompt_asks_for_new_releases_only():
     prompt = build_prompt(ITEMS, 5)
-    assert "Prefer startup and product news" in prompt
-    assert "at most one government or regulation story" in prompt
-    assert "Skip government support schemes" in prompt
+    assert "newly released or newly announced watches" in prompt
+    assert "Skip podcasts, giveaways, buying guides" in prompt
+    assert "When several sites cover the same new watch, choose only one" in prompt
+    assert "Do not invent prices" in prompt
+    assert "naming its brand and model" in prompt
+    assert 'If you choose nothing, write ""' in prompt
 
 
 def test_build_request_asks_for_json():
@@ -134,9 +143,17 @@ def test_parse_ranking_respects_limit():
     assert [index for index, _ in kept] == [0, 1]
 
 
+def test_parse_ranking_empty_picks_is_a_valid_answer():
+    # A quiet week: the prompt says "up to", so choosing nothing is allowed
+    assert parse_ranking(reply("", []), 3, 5) == ("", [])
+
+def test_parse_ranking_drops_the_summary_when_nothing_is_picked():
+    assert parse_ranking(reply("Brand Model launches.", []), 3, 5) == ("", [])
+
 def test_parse_ranking_no_usable_picks():
+    bad = [{"id": 99, "why": "out of range"}, {"id": 0, "why": "  "}]
     with pytest.raises(AIError, match="no usable picks"):
-        parse_ranking(reply(picks=[]), 3, 5)
+        parse_ranking(reply(picks=bad), 3, 5)
 
 
 def test_parse_ranking_shortens_long_text():
@@ -185,6 +202,11 @@ def test_rank_news_rejects_id_beyond_candidates():
 
     with pytest.raises(AIError, match="no usable picks"):
         rank_news(ITEMS, 5, "key", "m", 2, ask=fake_ask)
+
+
+def test_rank_news_quiet_week_returns_nothing():
+    chosen, one_thing = rank_news(ITEMS, 5, "key", "m", 3, ask=lambda *args: reply("", []))
+    assert (chosen, one_thing) == ([], "")
 
 
 @pytest.mark.parametrize("items, limit", [([], 5), (ITEMS, 0)])

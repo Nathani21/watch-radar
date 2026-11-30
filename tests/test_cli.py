@@ -70,7 +70,7 @@ def test_send_uses_env_and_strips_password_spaces(tmp_path):
     assert user == "me@gmail.com"
     assert password == "abcdefghijklmnop"
     assert message["To"] == "me@gmail.com"  # defaults to sending to yourself
-    assert message["Subject"] == "fintech-radar · Mon 30 Nov · 5 headlines"
+    assert message["Subject"] == "watch-radar · Mon 30 Nov · 5 articles"
     assert not (tmp_path / "preview.html").exists()
 
 
@@ -106,7 +106,10 @@ def test_network_failure_while_sending(tmp_path, capsys):
     assert "Couldn't send the email (TimeoutError)" in capsys.readouterr().err
 
 
-AI_REPLY = '{"one_thing": "Payouts got faster.", "picks": [{"id": 1, "why": "Regulation shapes product."}]}'
+AI_REPLY = (
+    '{"one_thing": "Formex and Scottish Watches team up again.", '
+    '"picks": [{"id": 1, "why": "A stone dial from Edinburgh\'s Castle Rock."}]}'
+)
 
 
 def run_with_ai(tmp_path, ask):
@@ -126,11 +129,13 @@ def test_preview_uses_ai_ranking(tmp_path):
     code = run_with_ai(tmp_path, lambda prompt, key, model: AI_REPLY)
     html = (tmp_path / "preview.html").read_text(encoding="utf-8")
     assert code == 0
-    assert "<strong>Today:</strong> Payouts got faster." in html
-    assert "Regulation shapes product." in html
+    assert "<strong>This week:</strong> Formex and Scottish Watches team up again." in html
+    assert "A stone dial from Edinburgh&#x27;s Castle Rock." in html
     assert "Formex x Scottish Watches" in html  # pick 1 is the second newest article
     assert "Louis Vuitton Tambour" not in html  # not picked
     assert "showing 1 of 20" in html
+    assert ">New releases<" in html
+    assert "newest articles" not in html
 
 
 def test_ai_failure_falls_back_to_newest(tmp_path, capsys):
@@ -142,7 +147,8 @@ def test_ai_failure_falls_back_to_newest(tmp_path, capsys):
     output = capsys.readouterr()
     assert code == 0
     assert "Louis Vuitton Tambour Convergence Mirror Steel" in html
-    assert "AI ranking was unavailable today" in html
+    assert ">Latest articles<" in html and "New releases" not in html
+    assert "AI ranking was unavailable this week" in html
     assert "AI ranking skipped: Gemini returned HTTP 503" in output.err
     assert "SECRET-KEY" not in output.err + output.out
 
@@ -162,6 +168,19 @@ def test_no_key_means_no_ai_call(tmp_path, capsys):
     )
     assert code == 0
     assert "AI ranking off: GEMINI_API_KEY not set." in capsys.readouterr().err
+    html = (tmp_path / "preview.html").read_text(encoding="utf-8")
+    assert ">Latest articles<" in html and "New releases" not in html
+    assert "AI ranking is off (no Gemini key), so these are the newest articles." in html
+
+
+def test_quiet_week_shows_no_releases_and_no_fallback(tmp_path):
+    code = run_with_ai(tmp_path, lambda prompt, key, model: '{"one_thing": "", "picks": []}')
+    html = (tmp_path / "preview.html").read_text(encoding="utf-8")
+    assert code == 0
+    assert "No new watch releases in the last 7 days." in html
+    assert "Louis Vuitton" not in html  # nothing from the unranked list sneaks in
+    assert "newest articles" not in html
+    assert "This week:" not in html
 
 
 def test_gemini_key_is_read_from_dotenv_for_previews(tmp_path):

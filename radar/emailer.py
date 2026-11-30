@@ -18,7 +18,7 @@ def build_message(subject, html, text, sender, recipient):
     """Create an email with a plain-text body and an HTML alternative."""
     message = EmailMessage()
     message["Subject"] = subject
-    message["From"] = f"fintech-radar <{sender}>"
+    message["From"] = f"watch-radar <{sender}>"
     message["To"] = recipient
     message.set_content(text)
     message.add_alternative(html, subtype="html")

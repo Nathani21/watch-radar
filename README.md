@@ -8,6 +8,8 @@ A weekly email of the newest watch releases, ranked by AI, with a line on why ea
 
 It reads the RSS feeds of four watch news sites (Fratello, Monochrome, aBlogtoWatch, Worn & Wound) and keeps the last 7 days of articles. The sites are listed in `config.toml`. WatchTime blocks scripts and Time+Tide's feed didn't answer, so they're left out.
 
+With a Gemini API key, Gemini (free tier) picks the week's best **new releases**, skipping podcasts, giveaways, buying guides and history pieces, and writes one line on why each one matters, using only facts from the headline. Without a key, or if Gemini is down, the email shows the newest articles and says so.
+
 ## Run locally
 
 ```
@@ -17,6 +19,12 @@ python -m radar
 ```
 
 This writes `preview.html` and sends nothing. Tests: `python -m pytest`.
+
+For AI ranking, create a `.env` file (it's in `.gitignore`, so it never gets committed) with:
+
+```
+GEMINI_API_KEY=your-key-from-google-ai-studio
+```
 
 ## License
 

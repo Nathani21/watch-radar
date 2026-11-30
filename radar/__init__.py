@@ -1,1 +1,1 @@
-"""fintech-radar: a daily email digest of African fintech news, jobs and events."""
+"""watch-radar: a weekly email of the newest watch releases, ranked by AI."""
